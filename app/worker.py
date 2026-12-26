@@ -47,10 +47,20 @@ def save(c, import_id, out):
     with c.transaction():
         for table in ("source_rows", "merges", "reviews"):
             c.execute(f"DELETE FROM {table} WHERE import_id = %s", (import_id,))
-        with c.cursor().copy("COPY source_rows (import_id, row_no, raw, clean, issues, person) FROM STDIN") as copy:
+        with c.cursor().copy(
+            "COPY source_rows (import_id, row_no, line, raw, clean, issues, person) FROM STDIN"
+        ) as copy:
             for n in range(len(out.raw)):
                 copy.write_row(
-                    (import_id, n, Jsonb(out.raw[n]), Jsonb(out.clean[n]), Jsonb(out.issues[n]), out.person[n])
+                    (
+                        import_id,
+                        n,
+                        out.lines[n],
+                        Jsonb(out.raw[n]),
+                        Jsonb(out.clean[n]),
+                        Jsonb(out.issues[n]),
+                        out.person[n],
+                    )
                 )
         with c.cursor() as cur:
             cur.executemany(

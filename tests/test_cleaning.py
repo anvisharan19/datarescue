@@ -62,7 +62,11 @@ def test_bad_mapping_is_explained():
 def test_reads_semicolons_old_encoding_and_repeated_headers(tmp_path):
     p = tmp_path / "x.csv"
     p.write_bytes("Name;Name;\nJosé;A;1\n;;\nB;C;2\n".encode("cp1252"))
-    assert list(read_rows(p)) == [["Name", "Name (2)", "Column 3"], ["José", "A", "1"], ["B", "C", "2"]]
+    assert list(read_rows(p)) == [
+        (1, ["Name", "Name (2)", "Column 3"]),
+        (2, ["José", "A", "1"]),
+        (4, ["B", "C", "2"]),
+    ]
 
 
 def test_a_fake_excel_file_is_refused(tmp_path):

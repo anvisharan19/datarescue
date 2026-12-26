@@ -16,6 +16,7 @@ CLEANERS = {
 
 @dataclass
 class Outcome:
+    lines: list[int]
     raw: list[dict]
     clean: list[dict]
     issues: list[list[dict]]
@@ -30,11 +31,12 @@ class Outcome:
 
 def run(path: Path, mapping: dict[str, str]) -> Outcome:
     rows = read_rows(path)
-    headers, raw = next(rows), []
-    for r in rows:
+    (_, headers), raw, lines = next(rows), [], []
+    for line, r in rows:
         if len(raw) >= MAX_ROWS:
             raise BadFile(f"This file has more than {MAX_ROWS:,} rows")
         raw.append(r)
+        lines.append(line)
     if not raw:
         raise BadFile("This file has a header but no rows")
     at = {field: headers.index(column) for field, column in mapping.items()}
@@ -81,4 +83,4 @@ def run(path: Path, mapping: dict[str, str]) -> Outcome:
         "date_order": {"day_first": day_first, "certain": sure} if dates else None,
         "matching": result.stats,
     }  # fmt: skip
-    return Outcome([dict(zip(headers, r)) for r in raw], clean, issues, person, result, records, report)
+    return Outcome(lines, [dict(zip(headers, r)) for r in raw], clean, issues, person, result, records, report)

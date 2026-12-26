@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-    U[User] -->|file, columns, decisions| A[FastAPI]
+    U[React screen] -->|file, columns, decisions| A[FastAPI]
     A -->|import: queued| P[(PostgreSQL)]
     A -->|file| F[(Uploads)]
     W[Worker] -->|claims an import| P

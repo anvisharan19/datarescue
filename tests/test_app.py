@@ -33,7 +33,8 @@ def begin(api, conn, text=CSV, name="club.csv", work=True):
 
 
 def groups(api, url):
-    return sorted(p["source_rows"] for p in api.get(f"{url}/people").json())
+    """Rows by person, counting the first person as 1 (Excel calls that row 2)."""
+    return sorted([n - 1 for n in p["source_rows"]] for p in api.get(f"{url}/people").json())
 
 
 def test_upload_clean_merge_approve_export(api, conn):
@@ -46,15 +47,34 @@ def test_upload_clean_merge_approve_export(api, conn):
     assert api.post(f"{url}/approve").status_code == 200
     out = list(csv.DictReader(io.StringIO(api.get(f"{url}/export.csv").text.lstrip("\ufeff"))))
     assert out[0]["name"] == "Ahana Sharan" and out[0]["phone"] == "9876543210"
-    assert out[0]["date_of_birth"] == "2001-03-25" and out[0]["source_rows"] == "1 2 3"
+    assert out[0]["date_of_birth"] == "2001-03-25" and out[0]["source_rows"] == "2 3 4"
     assert out[2]["name"].startswith("'=")
 
 
 def test_each_bad_cell_is_explained_and_the_original_is_kept(api, conn):
     url = begin(api, conn)
     (row,) = api.get(f"{url}/rows", params={"only_issues": True}).json()
-    assert row["row"] == 5 and row["raw"]["Mobile"] == "12345"
+    assert row["row"] == 6 and row["raw"]["Mobile"] == "12345"
     assert {i["field"] for i in row["issues"]} == {"phone", "date_of_birth"}
+
+
+def test_row_numbers_match_excel_even_after_blank_rows(api, conn):
+    url = begin(api, conn, "Name,Phone\nAsha Rao,9876543210\n,\n\nRavi Iyer,12\n")
+    (row,) = api.get(f"{url}/rows", params={"only_issues": True}).json()
+    assert row["row"] == 5 and row["raw"]["Name"] == "Ravi Iyer"
+
+
+def test_a_merged_person_gets_one_whole_address(api, conn):
+    url = begin(
+        api,
+        conn,
+        """Name,Phone,DOB,Address,Area,Pin Code
+Joseph Thomas,9600011122,22/06/2003,5 Church Road,Tambaram,600045
+Joseph Thomas,9600011122,22/06/2003,40 College Road,Adyar,600020
+""",
+    )
+    (person,) = api.get(f"{url}/people").json()
+    assert (person["address"], person["locality"], person["pincode"]) == ("5 Church Road", "Tambaram", "600045")
 
 
 def test_undo_any_merge_in_any_order(api, conn):
@@ -90,6 +110,20 @@ def test_a_person_can_merge_undo_and_is_held_to_earlier_answers(api, conn):
     mine = next(m for m in api.get(f"{url}/merges").json() if m["source"] == "person")
     api.post(f"{url}/merges/{mine['id']}/undo")
     assert groups(api, url) == [[1, 2, 3], [4], [5]]
+
+
+def test_an_answer_can_be_taken_back(api, conn):
+    url = begin(api, conn)
+    review = add_review(conn, url, 0, 3)
+    count = lambda: api.get(url).json()["counts"]  # noqa: E731
+    before = count()
+    assert before == {"rows": 5, "people": 3, "rows_with_issues": 1, "merges": 2, "reviews": 1}
+    for answer in ("same", "different"):
+        api.post(f"{url}/reviews/{review}", json={"decision": answer})
+        assert count()["reviews"] == 0
+        assert api.delete(f"{url}/reviews/{review}").status_code == 200
+        assert count() == before and groups(api, url) == [[1, 2, 3], [4], [5]]
+    assert api.delete(f"{url}/reviews/{review}").status_code == 409
 
 
 def test_excel_gives_the_same_result(api, conn):

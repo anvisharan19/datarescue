@@ -61,11 +61,11 @@ def _excel_rows(path: Path) -> Iterator[list[str]]:
         book.close()
 
 
-def read_rows(path: Path) -> Iterator[list[str]]:
-    """The header row first, then data rows. Blank rows are dropped."""
+def read_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
+    """(row number as Excel shows it, cells), header first. Blank rows are dropped but still counted."""
     rows = _excel_rows(path) if path.suffix == ".xlsx" else _csv_rows(path)
-    rows = (r for r in rows if any(r))
-    header = next(rows, None)
+    rows = ((n, r) for n, r in enumerate(rows, 1) if any(r))
+    top, header = next(rows, (0, None))
     if not header:
         raise BadFile("This file is empty")
     seen, names = {}, []
@@ -73,6 +73,6 @@ def read_rows(path: Path) -> Iterator[list[str]]:
         name = re.sub(r"\s+", " ", h) or f"Column {n}"
         seen[name] = seen.get(name, 0) + 1
         names.append(name if seen[name] == 1 else f"{name} ({seen[name]})")
-    yield names
-    for r in rows:
-        yield (r + [""] * len(names))[: len(names)]
+    yield top, names
+    for n, r in rows:
+        yield n, (r + [""] * len(names))[: len(names)]
