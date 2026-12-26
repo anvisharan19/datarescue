@@ -11,7 +11,9 @@ merge quietly destroys somebody's record.
 
 DataRescue merges only when the evidence is strong, asks a person about unclear pairs, and never changes the original rows.
 
-> **Status:** works end to end on your own computer. A hosted demo is next.
+> **Status:** works end to end on your own computer. There is no hosted version yet.
+
+![A messy list is uploaded, two unclear pairs are answered, one merge is undone, and the clean list is approved](docs/demo.gif)
 
 ## What it does
 
