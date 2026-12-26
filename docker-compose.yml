@@ -1,0 +1,50 @@
+name: datarescue
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: datarescue
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./tests/create_test_db.sql:/docker-entrypoint-initdb.d/test.sql:ro
+    healthcheck: {test: pg_isready -U datarescue, interval: 2s, retries: 30}
+
+  api:
+    build: {context: ., target: app}
+    image: datarescue
+    environment: &env
+      DATABASE_URL: postgresql://datarescue:${POSTGRES_PASSWORD:-dev-only}@postgres:5432/datarescue
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      MAX_ROWS: ${MAX_ROWS:-100000}
+    ports: ["127.0.0.1:${PORT:-8110}:8000"]
+    volumes: [uploads:/srv/uploads]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 3s
+      retries: 20
+
+  worker:
+    image: datarescue
+    command: python -m app.worker
+    environment: *env
+    volumes: [uploads:/srv/uploads]
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
+
+  tests:    # docker compose run --rm --build tests
+    profiles: [test]
+    build: {context: ., target: test}
+    environment:
+      DATABASE_URL: postgresql://datarescue:${POSTGRES_PASSWORD:-dev-only}@postgres:5432/datarescue_test
+      UPLOAD_DIR: /tmp/uploads
+    depends_on:
+      postgres: {condition: service_healthy}
+
+volumes:
+  pgdata:
+  uploads:
