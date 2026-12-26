@@ -1,0 +1,21 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Style check and tests, with a real PostgreSQL
+        run: docker compose run --rm --build tests
+      - name: Start the whole system
+        run: docker compose up -d --build --wait api worker
+      - name: Kill the worker mid-import and check the result
+        run: python3 scripts/crash_test.py --rows 4000
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs --tail 100
