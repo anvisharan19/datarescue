@@ -9,7 +9,7 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function Review({ id, left, onChange }: { id: string; left: number; onChange: () => Promise<void> }) {
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
   const [pair, setPair] = useState<Pair | null | undefined>();
-  const [joining, setJoining] = useState(false);
+  const [joining, setJoining] = useState(0); // the pair sliding together, never the one after it
   const [last, setLast] = useState<{ pair: Pair; answer: Answer } | null>(null);
   const [error, setError] = useState("");
   const busy = useRef(false);
@@ -32,7 +32,7 @@ export function Review({ id, left, onChange }: { id: string; left: number; onCha
     } catch (e) {
       setError((e as Error).message);
     }
-    setJoining(false);
+    setJoining(0);
     busy.current = false;
   }, []);
 
@@ -46,7 +46,7 @@ export function Review({ id, left, onChange }: { id: string; left: number; onCha
         if (!pair) return;
         await api.answer(id, pair.id, a);
         if (a === "same" && !calm()) {
-          setJoining(true);
+          setJoining(pair.id);
           await new Promise((r) => setTimeout(r, JOIN_MS));
         }
         setLast({ pair, answer: a });
@@ -116,7 +116,7 @@ export function Review({ id, left, onChange }: { id: string; left: number; onCha
             </h2>
             <span className="quiet">{plural(left, "pair")} left</span>
           </div>
-          <Slips key={pair.id} pair={pair} joining={joining} />
+          <Slips key={pair.id} pair={pair} joining={joining === pair.id} />
           <Reasons reasons={pair.reasons} />
           <div className="actions">
             <button className="main" onClick={() => answer("same")}>
