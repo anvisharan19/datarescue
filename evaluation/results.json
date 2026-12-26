@@ -1,0 +1,116 @@
+{
+  "contacts_sealed": {
+    "note": "names, streets and areas never used in tuning",
+    "rows": 3678,
+    "true_pairs": 1790,
+    "exact_match": {
+      "found": 718,
+      "wrong": 0,
+      "precision": 1.0,
+      "recall": 0.4011
+    },
+    "automatic": {
+      "found": 1561,
+      "wrong": 6,
+      "precision": 0.9962,
+      "recall": 0.8687
+    },
+    "review_pairs": 300,
+    "review_real": 166
+  },
+  "students_sealed": {
+    "note": "as above, everyone born within three years",
+    "rows": 3716,
+    "true_pairs": 1805,
+    "exact_match": {
+      "found": 768,
+      "wrong": 3,
+      "precision": 0.9961,
+      "recall": 0.4238
+    },
+    "automatic": {
+      "found": 1601,
+      "wrong": 2,
+      "precision": 0.9988,
+      "recall": 0.8859
+    },
+    "review_pairs": 336,
+    "review_real": 149
+  },
+  "contacts_dev": {
+    "note": "used in tuning",
+    "rows": 3741,
+    "true_pairs": 1882,
+    "exact_match": {
+      "found": 738,
+      "wrong": 0,
+      "precision": 1.0,
+      "recall": 0.3921
+    },
+    "automatic": {
+      "found": 1654,
+      "wrong": 3,
+      "precision": 0.9982,
+      "recall": 0.8773
+    },
+    "review_pairs": 324,
+    "review_real": 171
+  },
+  "students_dev": {
+    "note": "used in tuning",
+    "rows": 3689,
+    "true_pairs": 1779,
+    "exact_match": {
+      "found": 770,
+      "wrong": 7,
+      "precision": 0.9909,
+      "recall": 0.4289
+    },
+    "automatic": {
+      "found": 1544,
+      "wrong": 5,
+      "precision": 0.9968,
+      "recall": 0.8651
+    },
+    "review_pairs": 382,
+    "review_real": 176
+  },
+  "febrl_2": {
+    "note": "used in tuning",
+    "rows": 5000,
+    "true_pairs": 1934,
+    "exact_match": {
+      "found": 709,
+      "wrong": 0,
+      "precision": 1.0,
+      "recall": 0.3666
+    },
+    "automatic": {
+      "found": 1637,
+      "wrong": 0,
+      "precision": 1.0,
+      "recall": 0.8464
+    },
+    "review_pairs": 244,
+    "review_real": 244
+  },
+  "febrl_3": {
+    "note": "used in tuning",
+    "rows": 5000,
+    "true_pairs": 6538,
+    "exact_match": {
+      "found": 2209,
+      "wrong": 0,
+      "precision": 1.0,
+      "recall": 0.3379
+    },
+    "automatic": {
+      "found": 5364,
+      "wrong": 0,
+      "precision": 1.0,
+      "recall": 0.8204
+    },
+    "review_pairs": 886,
+    "review_real": 886
+  }
+}
