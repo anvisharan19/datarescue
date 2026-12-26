@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS imports (
     created_at  timestamptz NOT NULL DEFAULT now(),
     finished_at timestamptz
 );
+ALTER TABLE imports ADD COLUMN IF NOT EXISTS preview jsonb NOT NULL DEFAULT '[]';
 CREATE INDEX IF NOT EXISTS imports_waiting ON imports (created_at) WHERE status IN ('queued', 'processing');
 
 -- One line per spreadsheet row. raw is never changed; person says who the row belongs to now.
@@ -23,6 +24,8 @@ CREATE TABLE IF NOT EXISTS source_rows (
     person    int  NOT NULL,
     PRIMARY KEY (import_id, row_no)
 );
+-- The row number the user sees in Excel, counting the header and any blank rows.
+ALTER TABLE source_rows ADD COLUMN IF NOT EXISTS line int NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS rows_by_person ON source_rows (import_id, person);
 
 -- Every merge remembers exactly which rows it moved, which is what makes undo possible.

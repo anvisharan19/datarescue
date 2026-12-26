@@ -36,7 +36,7 @@ def join(c, import_id, review):
     if a == b:
         return
     clash = c.execute(
-        """SELECT v.row_a, v.row_b FROM reviews v
+        """SELECT x.line AS line_a, y.line AS line_b FROM reviews v
            JOIN source_rows x ON x.import_id = v.import_id AND x.row_no = v.row_a
            JOIN source_rows y ON y.import_id = v.import_id AND y.row_no = v.row_b
            WHERE v.import_id = %s AND v.decision = 'different'
@@ -44,7 +44,7 @@ def join(c, import_id, review):
         (import_id, a, b, b, a),
     ).fetchone()
     if clash:
-        raise Conflict(f"Rows {clash['row_a'] + 1} and {clash['row_b'] + 1} were marked as different people")
+        raise Conflict(f"Rows {clash['line_a']} and {clash['line_b']} were marked as different people")
     moved = c.execute(
         "UPDATE source_rows SET person = %s WHERE import_id = %s AND person = %s RETURNING row_no", (a, import_id, b)
     ).fetchall()
@@ -67,7 +67,7 @@ def undo(c, import_id, merge_id):
     now = _person(c, import_id, m["absorbed"])
     back = c.execute(
         """UPDATE source_rows SET person = %s
-           WHERE import_id = %s AND person = %s AND row_no = ANY(%s) RETURNING row_no""",
+           WHERE import_id = %s AND person = %s AND row_no = ANY(%s) RETURNING line""",
         (m["absorbed"], import_id, now, m["moved"]),
     ).fetchall()
     c.execute("UPDATE merges SET undone_at = now() WHERE id = %s", (merge_id,))
@@ -77,13 +77,59 @@ def undo(c, import_id, merge_id):
            ON CONFLICT (import_id, row_a, row_b) DO UPDATE SET decision = 'different', decided_at = now()""",
         (import_id, m["row_a"], m["row_b"], m["score"], Jsonb(m["reasons"])),
     )
-    return {"id": merge_id, "rows_restored": sorted(r["row_no"] + 1 for r in back)}
+    return {"id": merge_id, "rows_restored": sorted(r["line"] for r in back)}
+
+
+def reopen(c, import_id, review_id):
+    review = c.execute("SELECT * FROM reviews WHERE id = %s AND import_id = %s", (review_id, import_id)).fetchone()
+    if not review:
+        return None
+    if not review["decision"]:
+        raise Conflict("This pair has no answer to take back")
+    if review["decision"] == "same":
+        merge = c.execute(
+            """SELECT id FROM merges WHERE import_id = %s AND row_a = %s AND row_b = %s
+               AND source = 'person' AND undone_at IS NULL""",
+            (import_id, review["row_a"], review["row_b"]),
+        ).fetchone()
+        if merge:
+            undo(c, import_id, merge["id"])
+    c.execute("UPDATE reviews SET decision = NULL, decided_at = NULL WHERE id = %s", (review_id,))
+    return {"id": review_id, "decision": None}
+
+
+def counts(c, import_id):
+    return c.execute(
+        """SELECT count(*) AS rows, count(DISTINCT person) AS people,
+                  count(*) FILTER (WHERE issues <> '[]') AS rows_with_issues,
+                  (SELECT count(*) FROM merges WHERE import_id = %(id)s AND undone_at IS NULL) AS merges,
+                  (SELECT count(*) FROM reviews v
+                   JOIN source_rows a ON a.import_id = v.import_id AND a.row_no = v.row_a
+                   JOIN source_rows b ON b.import_id = v.import_id AND b.row_no = v.row_b
+                   WHERE v.import_id = %(id)s AND v.decision IS NULL AND a.person <> b.person) AS reviews
+           FROM source_rows WHERE import_id = %(id)s""",
+        {"id": import_id},
+    ).fetchone()
+
+
+PLACE = ("address", "locality", "pincode")
+
+
+def best_place(rows: list[dict]) -> dict:
+    """Address, area and PIN always come from one row; mixing rows would invent an address."""
+    fields = [f for f in PLACE if f in rows[0]["clean"]]
+
+    def usable(r):
+        return sum(bool(r["clean"][f]) and all(i["field"] != f for i in r["issues"]) for f in fields)
+
+    best = max(rows, key=usable)
+    return {f: best["clean"][f] for f in fields}
 
 
 def best_values(rows: list[dict]) -> dict:
     """One record from several: valid values first, then the most common, then the longest, then the first seen."""
-    out = {}
-    for field in rows[0]["clean"]:
+    out = dict.fromkeys(rows[0]["clean"]) | best_place(rows)
+    for field in out.keys() - set(PLACE):
         good, flagged = [], []
         for r in rows:
             if r["clean"][field]:
@@ -100,10 +146,10 @@ def best_values(rows: list[dict]) -> dict:
 
 def people(c, import_id):
     rows = c.execute(
-        "SELECT row_no, person, clean, issues FROM source_rows WHERE import_id = %s ORDER BY person, row_no",
+        "SELECT line, person, clean, issues FROM source_rows WHERE import_id = %s ORDER BY person, row_no",
         (import_id,),
     ).fetchall()
     by: dict[int, list] = {}
     for r in rows:
         by.setdefault(r["person"], []).append(r)
-    return [{**best_values(g), "source_rows": [r["row_no"] + 1 for r in g]} for g in by.values()]
+    return [{**best_values(g), "source_rows": [r["line"] for r in g]} for g in by.values()]

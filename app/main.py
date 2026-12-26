@@ -3,10 +3,12 @@ import io
 import uuid
 from contextlib import asynccontextmanager
 from itertools import islice
+from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
@@ -85,12 +87,13 @@ def upload(file: UploadFile, c: Db):
     path.write_bytes(data)
     try:
         rows = read_rows(path)
-        headers = next(rows)
-        sample = list(islice(rows, 200))
+        _, headers = next(rows)
+        sample = [r for _, r in islice(rows, 200)]
         suggested = suggest(headers, sample)
         c.execute(
-            "INSERT INTO imports (id, filename, status, headers, suggested) VALUES (%s, %s, 'uploaded', %s, %s)",
-            (import_id, name, Jsonb(headers), Jsonb(suggested)),
+            """INSERT INTO imports (id, filename, status, headers, suggested, preview)
+               VALUES (%s, %s, 'uploaded', %s, %s, %s)""",
+            (import_id, name, Jsonb(headers), Jsonb(suggested), Jsonb(sample[:5])),
         )
     except BadFile as e:
         path.unlink(missing_ok=True)
@@ -103,7 +106,10 @@ def upload(file: UploadFile, c: Db):
 
 @app.get("/api/imports/{import_id}")
 def show(import_id: uuid.UUID, c: Db):
-    return find(c, import_id)
+    row = find(c, import_id)
+    if row["status"] in ("ready", "approved"):
+        row["counts"] = people.counts(c, import_id)
+    return row
 
 
 @app.post("/api/imports/{import_id}/start", status_code=202)
@@ -122,22 +128,22 @@ def start(import_id: uuid.UUID, body: Start, c: Db):
 def rows(import_id: uuid.UUID, c: Db, only_issues: bool = False, limit: Limit = 50, offset: Offset = 0):
     find(c, import_id)
     return c.execute(
-        """SELECT row_no + 1 AS row, raw, clean, issues, person + 1 AS person FROM source_rows
+        """SELECT line AS row, raw, clean, issues FROM source_rows
            WHERE import_id = %s AND (NOT %s OR issues <> '[]') ORDER BY row_no LIMIT %s OFFSET %s""",
         (import_id, only_issues, limit, offset),
     ).fetchall()
 
 
-PAIR = """SELECT t.*, a.clean AS a, b.clean AS b FROM {} t
+PAIR = """SELECT t.*, a.clean AS a, b.clean AS b, a.line AS line_a, b.line AS line_b FROM {} t
           JOIN source_rows a ON a.import_id = t.import_id AND a.row_no = t.row_a
           JOIN source_rows b ON b.import_id = t.import_id AND b.row_no = t.row_b
           WHERE t.import_id = %s {} ORDER BY {} LIMIT %s OFFSET %s"""
 
 
 def pair(r):
-    first = {"row": r["row_a"] + 1, **r["a"]}
+    first = {"row": r["line_a"], **r["a"]}
     return {"id": r["id"], "score": round(r["score"], 3), "reasons": r["reasons"], "first": first,
-            "second": {"row": r["row_b"] + 1, **r["b"]}}  # fmt: skip
+            "second": {"row": r["line_b"], **r["b"]}}  # fmt: skip
 
 
 @app.get("/api/imports/{import_id}/merges")
@@ -158,6 +164,15 @@ def reviews(import_id: uuid.UUID, c: Db, limit: Limit = 50, offset: Offset = 0):
 def decide(import_id: uuid.UUID, review_id: int, body: Decision, c: Db):
     find(c, import_id, "ready", "approved", change=True)
     if not (done := people.decide(c, import_id, review_id, body.decision)):
+        raise HTTPException(404, "Review not found")
+    return done
+
+
+@app.delete("/api/imports/{import_id}/reviews/{review_id}")
+def reopen(import_id: uuid.UUID, review_id: int, c: Db):
+    """Takes back an answer, so the pair is waiting for a decision again."""
+    find(c, import_id, "ready", "approved", change=True)
+    if not (done := people.reopen(c, import_id, review_id)):
         raise HTTPException(404, "Review not found")
     return done
 
@@ -201,3 +216,8 @@ def export(import_id: uuid.UUID, c: Db):
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="cleaned-{import_id}.csv"'},
     )
+
+
+site = Path(__file__).parent.parent / "web" / "dist"
+if site.exists():
+    app.mount("/", StaticFiles(directory=site, html=True))
