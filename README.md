@@ -11,7 +11,7 @@ merge quietly destroys somebody's record.
 
 DataRescue merges only when the evidence is strong, asks a person about unclear pairs, and never changes the original rows.
 
-> **Status:** the backend works end to end. The review screen and a hosted demo are next.
+> **Status:** works end to end on your own computer. A hosted demo is next.
 
 ## What it does
 
@@ -20,6 +20,7 @@ DataRescue merges only when the evidence is strong, asks a person about unclear 
 - Explains every bad cell by row, and keeps the original value
 - Merges duplicates across initials, word order, typos and formats, with plain-language reasons
 - Keeps relatives who share a phone and address apart when their names and birth dates differ
+- Shows unclear pairs side by side with only the differing characters marked, and lets you take back an answer
 - Undoes any merge, in any order, even after later merges
 - Exports only after approval
 - Finishes an import after its worker is killed, with nothing lost or doubled
@@ -46,13 +47,14 @@ cd datarescue
 docker compose up -d --build --wait api worker
 ```
 
-Open http://localhost:8110/docs, upload [docs/sample.csv](docs/sample.csv) to `POST /api/imports`, then send the
-suggested columns to `/start`. The sample gives one three-row merge, one pair to review and one row with two bad cells.
+Open http://localhost:8110 and choose **Try the sample list**. It has 18 rows with clear duplicates, two pairs to decide,
+relatives who share a phone, and cells that can't be read. The API is described at http://localhost:8110/docs.
 
 ## Tests
 
 ```bash
-docker compose run --rm --build tests     # style check and all tests, on a real PostgreSQL
+docker compose run --rm --build tests     # style check and server tests, on a real PostgreSQL
+docker compose build api                  # type check, web tests and build
 python scripts/crash_test.py              # kills the real worker mid-import and compares the results
 ```
 
@@ -60,7 +62,7 @@ To repeat the accuracy results, see [evaluation/README.md](evaluation/README.md)
 
 ## Tech stack
 
-Python, FastAPI, PostgreSQL, NumPy, Docker, GitHub Actions. scikit-learn is used for tuning only.
+Python, FastAPI, PostgreSQL, NumPy, React, TypeScript, Docker, GitHub Actions. scikit-learn is used for tuning only.
 
 [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md)
 

@@ -7,6 +7,7 @@
 | PostgreSQL as the job queue | Redis with a job library | One less service to run, and the job and its results commit together |
 | Keep rows and record merges | Overwrite rows with merged ones | Undo needs to know exactly what changed |
 | Own Jaro-Winkler and edit distance | A library | Short, tested against published values, and easy to explain. Each distinct pair of values is compared once, so speed is fine |
+| Show one unclear pair at a time | A table of all pairs | Each answer needs a careful look, and one pair fits on a phone |
 
 ## What went wrong
 
@@ -18,3 +19,5 @@
 - **The crash test found a matching bug.** Its 20,000 rows had few names and dates and shrank to 5,356 people. Name and birth
   date were enough to merge even with different phones, which would also happen in a college list. A phone or address must
   now agree too, and student-style lists are part of the evaluation.
+- **Merging invented an address.** Each field was chosen separately, so one person got the street from one row and the PIN
+  from another. Address, area and PIN now always come from the same row.
